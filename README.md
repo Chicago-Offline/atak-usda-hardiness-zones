@@ -1,0 +1,108 @@
+# atak-usda-hardiness-zones
+
+**USDA Plant Hardiness Zone Map (2023 revision) as a toggleable ATAK vector KMZ overlay, plus the reproducible builder and verifier that produced it.**
+
+Drop `usda-hardiness-zones-2023.kmz` into `/sdcard/atak/overlays/` and it appears in
+**Overlay Manager → Overlays** as 19 independently toggleable half-zone folders.
+
+Download: <https://chicagooffline.com/downloads/usda-hardiness-zones-2023.kmz>
+
+| | |
+|---|---|
+| Model | USDA Plant Hardiness Zone Map, 2023 revision — PRISM Climate Group, Oregon State University, for USDA-ARS. 1991–2020 normals of annual extreme minimum winter temperature |
+| Coverage | **Contiguous US only**, half zones 3a–12a. Alaska, Hawaii and Puerto Rico are a separate upstream raster and are **not** in this file |
+| Source data | `phzm_us_zones_shp_2023`, vectorised, served from [this ArcGIS Online FeatureServer](https://services1.arcgis.com/rKbpcgHXWYYaP4pQ/arcgis/rest/services/phzm_us_zones_shp_2023_view/FeatureServer/0) (vector conversion credited to Lois de Vries) |
+| Size | 1,331,295 B |
+| sha256 | `0c9b3d62685652ee20522b9558f6121bd66a2a8a2c83b1fc5439d01351860847` |
+| Contents | 19 Placemarks (one per half zone), each a `<MultiGeometry>`: 5,370 polygons, 2,410 holes, 329,689 vertices |
+
+## Build
+
+```sh
+python3 build_hardiness_kml.py     # caches ~84 MB of zone GeoJSON into src/phzm2023/
+python3 verify_hardiness_kmz.py    # geometry audit + 14 city probes vs the live service
+```
+
+No third-party Python packages. The zip entry timestamp is pinned, so the build is
+**byte-reproducible** — a rebuild lands on `0c9b3d62…` exactly.
+
+## Zones
+
+Fill colours are the **official USDA renderer RGB**, read from the service's
+`drawingInfo` rather than eyeballed. Fill `0x66` alpha (~40%), outline `0x99` same hue.
+
+| Zone | °F | Zone | °F | Zone | °F |
+|---|---|---|---|---|---|
+| 3a | −40…−35 | 6a | −10…−5 | 9a | 20…25 |
+| 3b | −35…−30 | 6b | −5…0 | 9b | 25…30 |
+| 4a | −30…−25 | 7a | 0…5 | 10a | 30…35 |
+| 4b | −25…−20 | 7b | 5…10 | 10b | 35…40 |
+| 5a | −20…−15 | 8a | 10…15 | 11a | 40…45 |
+| 5b | −15…−10 | 8b | 15…20 | 11b | 45…50 |
+| | | | | 12a | 50…55 |
+
+Zones 3a and 4a carry near-identical RGB in the USDA ramp. That is upstream, not a
+build bug.
+
+## Two things that will bite you if you rebuild this yourself
+
+**1. The service returns every ring flattened, with Esri winding.** Holes arrive as
+sibling rings in the same MultiPolygon, not as `innerBoundaryIs`, and clockwise means
+*outer* while counter-clockwise means *hole* — the opposite of RFC 7946. The builder
+re-nests holes into their smallest containing shell (`orphan_holes` is 0 for all 19
+zones). Skip that and every zone's interior holes render as solid fill.
+
+**2. Simplification tolerance must exceed the 800 m source pixel.** These polygons are
+vectorised from a raster, so the boundaries are staircases with ~0.0096° steps. A
+Douglas-Peucker tolerance *below* that preserves every corner: at `TOL = 0.004` the
+output was 1.11 M vertices / 3.2 MB for the **same** 5,370 polygons. `TOL = 0.012`
+(~1.1 km) gives 330 k vertices / 1.3 MB.
+
+Two filters make the national dataset usable on a tablet:
+
+- `AREA_MIN = 0.002` deg² (~20 km²) drops single-pixel speckles — 115,279 rings become
+  5,370 polygons while keeping ~97.5% of total zone area.
+- `TOL = 0.012` deg Douglas-Peucker, applied per ring.
+
+⚠️ Rings are simplified **independently**, so two adjacent zones can disagree by up to
+`TOL` along a shared edge. Invisible under a 40% fill at tablet zoom; visible if you
+zoom to a seam. **Reference only — this is not a sub-kilometre product**, and the
+underlying USDA map is a 1991–2020 climate normal, not a forecast. Do not make siting
+decisions from a boundary pixel.
+
+## Rendering notes
+
+- `<tessellate>1</tessellate>` on every polygon so fills follow the ellipsoid.
+- **Zero `IconStyle` markers** (`scale 0` on Icon and Label). ATAK will otherwise
+  scatter centre markers across the map.
+- No antimeridian handling needed — CONUS only; the verifier asserts every vertex sits
+  inside −180…−60 / 20…55.
+- Coordinates rounded to 4 dp (~11 m).
+
+## Verification
+
+`verify_hardiness_kmz.py` re-reads the built KMZ and checks it against the **live**
+FeatureServer: no unclosed rings, no sub-4-point rings, no out-of-box vertices, and
+no point falling in two zones at once.
+
+As published: **0 geometry defects, 14/14 city probes match** — Chicago 6b,
+Park Ridge IL 6a, Minneapolis 5a, Denver 6a, Seattle 9a, Portland OR 9a, Bend OR 6b,
+Phoenix 10a, Miami 11a, Houston 9b, Atlanta 8a, Boston 7a, Bismarck ND 4a,
+Crescent City CA 9b.
+
+## Loading onto a device
+
+```sh
+adb push usda-hardiness-zones-2023.kmz /sdcard/atak/overlays/
+```
+
+Then **Overlay Manager → Import / scan**, or restart ATAK — ATAK does not auto-import
+a file dropped into `overlays/` while it is running.
+
+🔴 This is a **vector** overlay. It belongs in `/sdcard/atak/overlays/`, not
+`/sdcard/atak/grg/` — GRG expects georeferenced imagery and will not present a polygon
+document usefully.
+
+---
+
+Built by [Chicago Offline](https://chicagooffline.com).
