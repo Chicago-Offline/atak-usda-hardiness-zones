@@ -18,6 +18,11 @@ OUT = "usda-hardiness-zones-2023-datapackage.zip"
 UID = "a7f3c1d2-5e84-4b19-9c06-2f8d41b7e530"
 NAME = "USDA Hardiness Zones 2023"
 
+# ATAK only hands a content entry to import resolvers whose declared content type
+# string-equals this parameter.  ImportKMZResolver declares "KML" (its MIME is the
+# kmz one); "KMZ" matches nothing, so the file is extracted and then ignored.
+CONTENT_TYPE = "KML"
+
 # Pinned so the archive is byte-reproducible (zipfile has no mtime=0 option).
 ZIP_DATE = (2026, 11, 29, 0, 0, 0)
 
@@ -31,7 +36,7 @@ MANIFEST = """<?xml version="1.0" encoding="UTF-8"?>
   </Configuration>
   <Contents>
     <Content ignore="false" zipEntry="{kmz}">
-      <Parameter name="contentType" value="KMZ"/>
+      <Parameter name="contentType" value="{content_type}"/>
       <Parameter name="name" value="{name}"/>
       <Parameter name="mimeType" value="application/vnd.google-earth.kmz"/>
       <Parameter name="type" value="file"/>
@@ -56,7 +61,7 @@ def main():
     with open(kmz_path, "rb") as fh:
         kmz_bytes = fh.read()
 
-    manifest = MANIFEST.format(uid=UID, name=NAME, kmz=KMZ)
+    manifest = MANIFEST.format(uid=UID, name=NAME, kmz=KMZ, content_type=CONTENT_TYPE)
     out_path = os.path.join(HERE, OUT)
 
     # The KMZ is already deflated; storing it again just burns CPU for ~0 gain.

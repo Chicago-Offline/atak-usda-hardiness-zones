@@ -5,6 +5,8 @@
 Drop `usda-hardiness-zones-2023.kmz` into `/sdcard/atak/overlays/` and it appears in
 **Overlay Manager → Overlays** as 19 independently toggleable half-zone folders.
 
+![All 19 half-zones over the contiguous US, ATAK 5.8](docs/conus-overview.jpg)
+
 **Download:** [latest release](https://github.com/Chicago-Offline/atak-usda-hardiness-zones/releases/latest) — raw KMZ or ATAK data package.
 Direct KMZ mirror: <https://chicagooffline.com/downloads/usda-hardiness-zones-2023.kmz>
 
@@ -13,8 +15,8 @@ Direct KMZ mirror: <https://chicagooffline.com/downloads/usda-hardiness-zones-20
 | Model | USDA Plant Hardiness Zone Map, 2023 revision — PRISM Climate Group, Oregon State University, for USDA-ARS. 1991–2020 normals of annual extreme minimum winter temperature |
 | Coverage | **Contiguous US only**, half zones 3a–12a. Alaska, Hawaii and Puerto Rico are a separate upstream raster and are **not** in this file |
 | Source data | `phzm_us_zones_shp_2023`, vectorised, served from [this ArcGIS Online FeatureServer](https://services1.arcgis.com/rKbpcgHXWYYaP4pQ/arcgis/rest/services/phzm_us_zones_shp_2023_view/FeatureServer/0) (vector conversion credited to Lois de Vries) |
-| Size | 1,315,060 B (KMZ) · 1,315,750 B (data package) |
-| sha256 | `b860cab069fdf7c5ac8337004549bca0da3fd060038d00bf9dbdd681c9a81ac2` |
+| Size | 1,315,043 B (KMZ) · 1,315,733 B (data package) |
+| sha256 | `c09af2ae93dce3f3c684f5d1327e818af1a73789382b8b106bdea855af63b956` |
 | Contents | 19 Placemarks (one per half zone), each a `<MultiGeometry>`: 5,370 polygons, 2,104 holes, 325,525 vertices |
 
 ## Build
@@ -27,7 +29,7 @@ python3 diagnose_holes.py          # holes that nothing fills -> white dots on d
 ```
 
 No third-party Python packages. The zip entry timestamp is pinned, so the build is
-**byte-reproducible** — a rebuild lands on `b860cab0…` exactly.
+**byte-reproducible** — a rebuild lands on `c09af2ae…` exactly.
 
 ## Zones
 
@@ -106,8 +108,12 @@ decisions from a boundary pixel.
 ## Rendering notes
 
 - `<tessellate>1</tessellate>` on every polygon so fills follow the ellipsoid.
-- **Zero `IconStyle` markers** (`scale 0` on Icon and Label). ATAK will otherwise
-  scatter centre markers across the map.
+- **No `<IconStyle>` in the zone styles, not even `scale 0`.** `LabelStyle scale 0`
+  alone suppresses the centre labels. An `IconStyle` on a polygon style — even one
+  scaled to zero — becomes a `SYMBOL(s:0)` on the polygon feature in ATAK's feature
+  store, and the renderer then uses the default point icon as the polygon **fill
+  texture**: every zone draws as white dots with black outlines, stretched and tiled
+  across the fill. This is the bug that produced v1.0.2.
 - No antimeridian handling needed — CONUS only; the verifier asserts every vertex sits
   inside −180…−60 / 20…55.
 - Coordinates rounded to 4 dp (~11 m).
@@ -147,17 +153,25 @@ restart, no manual scan.
 
 | | |
 |---|---|
-| Size | 1,315,750 B |
-| sha256 | `3e2701826812509d415dc1736df0d86010fc6df8e24d8904c824df85811b463f` |
+| Size | 1,315,733 B |
+| sha256 | `5f2a5c27b65d06b54997beea35844a91873fee1395f2add06cff7cb480ded85a` |
 | Package UID | `a7f3c1d2-5e84-4b19-9c06-2f8d41b7e530` |
 | Entries | `MANIFEST/manifest.xml` (876 B) + `usda-hardiness-zones-2023.kmz` (stored, not re-deflated) |
 | `onReceiveDelete` | `false` — the overlay stays on the device after import |
+| `contentType` | `KML` — **not** `KMZ`, see below |
 
 The UID is **pinned in the builder**. Keep it stable across rebuilds so ATAK treats a
 new build as an update to the same package rather than a second copy.
 
+The manifest's `contentType` parameter must be `KML`. ATAK only hands an extracted
+entry to import resolvers whose declared content type string-equals that parameter,
+and the resolver that handles `.kmz` files declares `KML` (its MIME type is the kmz
+one). With `contentType="KMZ"` — what v1.0.1 shipped — ATAK extracts the file into
+`tools/datapackage/files/<uid>/`, matches no resolver, and silently drops it: the
+package shows up in Data Packages but nothing ever reaches `overlays/` or the map.
+
 Build it with `python3 build_datapackage.py`. Entry timestamps are pinned, so like the
-KMZ it is byte-reproducible — a rebuild lands on `3e270182…` exactly.
+KMZ it is byte-reproducible — a rebuild lands on `5f2a5c27…` exactly.
 
 ---
 

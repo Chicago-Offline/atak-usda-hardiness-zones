@@ -250,11 +250,14 @@ def main():
            '(~400 m). Reference only - do not use for siting decisions at '
            'sub-kilometre scale.]]></description>']
 
+    # No <IconStyle> on purpose.  ATAK's KML parser turns one into an icon style
+    # on the polygon feature itself (even at scale 0), and the renderer then uses
+    # the default point icon as the FILL texture: every zone comes out as white
+    # dots with black outlines, stretched and tiled across the polygon.
     for z in ZONES:
         r, g, b = RGB[z]
         bgr = f'{b:02x}{g:02x}{r:02x}'
         out.append(f'<Style id="z{z}">'
-                   f'<IconStyle><scale>0</scale></IconStyle>'
                    f'<LabelStyle><scale>0</scale></LabelStyle>'
                    f'<LineStyle><color>{LINE_A:02x}{bgr}</color><width>1.0</width></LineStyle>'
                    f'<PolyStyle><color>{FILL_A:02x}{bgr}</color><fill>1</fill>'
