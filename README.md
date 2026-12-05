@@ -5,14 +5,15 @@
 Drop `usda-hardiness-zones-2023.kmz` into `/sdcard/atak/overlays/` and it appears in
 **Overlay Manager → Overlays** as 19 independently toggleable half-zone folders.
 
-Download: <https://chicagooffline.com/downloads/usda-hardiness-zones-2023.kmz>
+**Download:** [latest release](https://github.com/Chicago-Offline/atak-usda-hardiness-zones/releases/latest) — raw KMZ or ATAK data package.
+Direct KMZ mirror: <https://chicagooffline.com/downloads/usda-hardiness-zones-2023.kmz>
 
 | | |
 |---|---|
 | Model | USDA Plant Hardiness Zone Map, 2023 revision — PRISM Climate Group, Oregon State University, for USDA-ARS. 1991–2020 normals of annual extreme minimum winter temperature |
 | Coverage | **Contiguous US only**, half zones 3a–12a. Alaska, Hawaii and Puerto Rico are a separate upstream raster and are **not** in this file |
 | Source data | `phzm_us_zones_shp_2023`, vectorised, served from [this ArcGIS Online FeatureServer](https://services1.arcgis.com/rKbpcgHXWYYaP4pQ/arcgis/rest/services/phzm_us_zones_shp_2023_view/FeatureServer/0) (vector conversion credited to Lois de Vries) |
-| Size | 1,331,295 B |
+| Size | 1,331,295 B (KMZ) · 1,331,985 B (data package) |
 | sha256 | `0c9b3d62685652ee20522b9558f6121bd66a2a8a2c83b1fc5439d01351860847` |
 | Contents | 19 Placemarks (one per half zone), each a `<MultiGeometry>`: 5,370 polygons, 2,410 holes, 329,689 vertices |
 
@@ -21,6 +22,7 @@ Download: <https://chicagooffline.com/downloads/usda-hardiness-zones-2023.kmz>
 ```sh
 python3 build_hardiness_kml.py     # caches ~84 MB of zone GeoJSON into src/phzm2023/
 python3 verify_hardiness_kmz.py    # geometry audit + 14 city probes vs the live service
+python3 build_datapackage.py       # wraps the KMZ as an ATAK data package .zip
 ```
 
 No third-party Python packages. The zip entry timestamp is pinned, so the build is
@@ -102,6 +104,28 @@ a file dropped into `overlays/` while it is running.
 🔴 This is a **vector** overlay. It belongs in `/sdcard/atak/overlays/`, not
 `/sdcard/atak/grg/` — GRG expects georeferenced imagery and will not present a polygon
 document usefully.
+
+## ATAK data package
+
+`usda-hardiness-zones-2023-datapackage.zip` is the same KMZ wrapped as a **Mission
+Data Package**, for people who would rather not use `adb`. Import it the way you import
+any data package — **Import Manager → Local SD**, or send it over TAK Server / Mission
+Package transfer and accept the prompt. ATAK unpacks the KMZ into overlays itself; no
+restart, no manual scan.
+
+| | |
+|---|---|
+| Size | 1,331,985 B |
+| sha256 | `458ba5233c6f964a69463d0eceadf13cbb23bd39d74aa99fdeea65f6c132e2ea` |
+| Package UID | `a7f3c1d2-5e84-4b19-9c06-2f8d41b7e530` |
+| Entries | `MANIFEST/manifest.xml` (876 B) + `usda-hardiness-zones-2023.kmz` (stored, not re-deflated) |
+| `onReceiveDelete` | `false` — the overlay stays on the device after import |
+
+The UID is **pinned in the builder**. Keep it stable across rebuilds so ATAK treats a
+new build as an update to the same package rather than a second copy.
+
+Build it with `python3 build_datapackage.py`. Entry timestamps are pinned, so like the
+KMZ it is byte-reproducible — a rebuild lands on `458ba523…` exactly.
 
 ---
 
