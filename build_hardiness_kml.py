@@ -25,6 +25,9 @@ LAYER = ('https://services1.arcgis.com/rKbpcgHXWYYaP4pQ/arcgis/rest/services/'
 # ---- tuning -----------------------------------------------------------------
 AREA_MIN = 0.002   # deg^2, ~20 km^2 at CONUS latitudes: speckle floor
 TOL      = 0.012   # deg, ~1.1 km: Douglas-Peucker tolerance
+WATER_MIN = 0.05   # deg^2, ~500 km^2: an unfilled hole this big is a real lake or
+# a genuine no-data void, so it stays punched out.  Anything smaller that nothing
+# fills is a simplification artifact and gets filled -- see keep_hole() below.
 # TOL must exceed the 800 m source pixel or DP keeps every staircase corner:
 # 0.004 -> 1.11 M vertices / 3.2 MB KMZ, 0.012 -> ~0.33 M / ~1 MB, same 5370
 # polygons.  Rings are simplified independently, so adjacent zones can disagree
@@ -121,6 +124,61 @@ def simplify_ring(ring, tol):
     return out
 
 
+def rep_points(ring, k=5):
+    """Up to k points strictly inside the ring, on k different scan lines.
+
+    One centroid is not enough: these rings are concave, so the centroid can sit
+    outside the ring entirely.  Scan-line midpoints always land inside.
+    """
+    ys = [p[1] for p in ring]
+    lo, hi = min(ys), max(ys)
+    pts = []
+    for i in range(1, k + 1):
+        y = lo + (hi - lo) * i / (k + 1.0)
+        xs = []
+        for (x1, y1), (x2, y2) in zip(ring, ring[1:]):
+            if (y1 > y) != (y2 > y):
+                xs.append((x2 - x1) * (y - y1) / (y2 - y1) + x1)
+        xs.sort()
+        if len(xs) >= 2:
+            pts.append(((xs[0] + xs[1]) / 2.0, y))
+    return pts
+
+
+def keep_hole(hole, zone, index):
+    """Should this hole stay punched out, or be filled in?
+
+    The source is a complete tessellation of CONUS: a hole in one zone is only
+    ever correct if a DIFFERENT zone is drawn inside it.  But every ring is
+    filtered and simplified independently, twice -- once as this zone's hole and
+    once as the neighbour's island -- so the two copies disagree.  AREA_MIN can
+    clear one copy and not the other, and Douglas-Peucker can collapse one copy
+    and not the other (same boundary, opposite winding, different start vertex).
+    Whatever survives alone renders as a white dot on the map.
+
+    So: keep the hole only if some other zone actually draws inside it.  If
+    nothing does, fill it -- unless it is large enough to be real water.
+    """
+    if abs(shoelace(hole)) >= WATER_MIN:
+        return True
+    pts = rep_points(hole)
+    if not pts:
+        return False
+    covered = 0
+    for pt in pts:
+        for z, ring, bb in index:
+            if z == zone:
+                continue
+            if not (bb[0] <= pt[0] <= bb[2] and bb[1] <= pt[1] <= bb[3]):
+                continue
+            if inside(pt, ring):
+                covered += 1
+                break
+    # Majority, not "any one point".  A hole that is only grazed by a neighbour
+    # is mostly empty, and the empty part is exactly the white the operator saw.
+    return covered * 2 >= len(pts)
+
+
 def esc(s):
     return html.escape(str(s), quote=True)
 
@@ -202,13 +260,31 @@ def main():
                    f'<PolyStyle><color>{FILL_A:02x}{bgr}</color><fill>1</fill>'
                    f'<outline>1</outline></PolyStyle></Style>')
 
-    stats = {}
+    # Pass 1: build every zone before emitting any of them.  The hole filter
+    # below is cross-zone, so it cannot run until all 19 are in hand.
+    stats, built = {}, {}
     for z in ZONES:
         polys, attrs, st = build_zone(z)
         stats[z] = st
+        built[z] = (polys, attrs)
         print(f'{z:>3}  outers {st["raw_outers"]:>5} -> {st["kept"]:>5}  '
               f'holes {st["raw_holes"]:>5} (orphan {st["orphan_holes"]})  '
               f'verts {st["vtx"]:>6}')
+
+    # Pass 2: drop holes that nothing fills.  Index every surviving outer ring
+    # once; bbox-prefiltered point-in-ring against ~5.4 k rings is cheap enough.
+    index = [(z, rings[0], bbox(rings[0]))
+             for z, (polys, _) in built.items() for rings in polys]
+    filled = 0
+    for z, (polys, _) in built.items():
+        for i, rings in enumerate(polys):
+            kept = [h for h in rings[1:] if keep_hole(h, z, index)]
+            filled += len(rings) - 1 - len(kept)
+            polys[i] = [rings[0]] + kept
+    print(f'holes filled (nothing drawn inside them): {filled}')
+
+    for z in ZONES:
+        polys, attrs = built[z]
         tr = attrs.get('trange', '')
         geoms = []
         for rings in polys:

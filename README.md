@@ -13,9 +13,9 @@ Direct KMZ mirror: <https://chicagooffline.com/downloads/usda-hardiness-zones-20
 | Model | USDA Plant Hardiness Zone Map, 2023 revision — PRISM Climate Group, Oregon State University, for USDA-ARS. 1991–2020 normals of annual extreme minimum winter temperature |
 | Coverage | **Contiguous US only**, half zones 3a–12a. Alaska, Hawaii and Puerto Rico are a separate upstream raster and are **not** in this file |
 | Source data | `phzm_us_zones_shp_2023`, vectorised, served from [this ArcGIS Online FeatureServer](https://services1.arcgis.com/rKbpcgHXWYYaP4pQ/arcgis/rest/services/phzm_us_zones_shp_2023_view/FeatureServer/0) (vector conversion credited to Lois de Vries) |
-| Size | 1,331,295 B (KMZ) · 1,331,985 B (data package) |
-| sha256 | `0c9b3d62685652ee20522b9558f6121bd66a2a8a2c83b1fc5439d01351860847` |
-| Contents | 19 Placemarks (one per half zone), each a `<MultiGeometry>`: 5,370 polygons, 2,410 holes, 329,689 vertices |
+| Size | 1,315,060 B (KMZ) · 1,315,750 B (data package) |
+| sha256 | `b860cab069fdf7c5ac8337004549bca0da3fd060038d00bf9dbdd681c9a81ac2` |
+| Contents | 19 Placemarks (one per half zone), each a `<MultiGeometry>`: 5,370 polygons, 2,104 holes, 325,525 vertices |
 
 ## Build
 
@@ -23,10 +23,11 @@ Direct KMZ mirror: <https://chicagooffline.com/downloads/usda-hardiness-zones-20
 python3 build_hardiness_kml.py     # caches ~84 MB of zone GeoJSON into src/phzm2023/
 python3 verify_hardiness_kmz.py    # geometry audit + 14 city probes vs the live service
 python3 build_datapackage.py       # wraps the KMZ as an ATAK data package .zip
+python3 diagnose_holes.py          # holes that nothing fills -> white dots on device
 ```
 
 No third-party Python packages. The zip entry timestamp is pinned, so the build is
-**byte-reproducible** — a rebuild lands on `0c9b3d62…` exactly.
+**byte-reproducible** — a rebuild lands on `b860cab0…` exactly.
 
 ## Zones
 
@@ -66,6 +67,36 @@ Two filters make the national dataset usable on a tablet:
   5,370 polygons while keeping ~97.5% of total zone area.
 - `TOL = 0.012` deg Douglas-Peucker, applied per ring.
 
+**3. Those two filters will punch white dots in your map, and you have to clean up
+after them.** This is the bug that produced v1.0.1 — it was visible on a tablet before
+anyone caught it in the geometry.
+
+The source is a complete tessellation of CONUS, so a hole in one zone is only ever
+correct if a *different* zone is drawn inside it. But each zone is fetched as its own
+GeoJSON and filtered and simplified **independently**, which means the shared boundary
+between zone A's hole and zone B's island is processed twice and the two copies drift
+apart:
+
+- `AREA_MIN` compares shoelace areas that differ slightly between the two copies, so
+  one clears the threshold and the other does not;
+- Douglas-Peucker sees the same boundary with *opposite winding and a different start
+  vertex*, so it can collapse one copy and keep the other;
+- when an outer ring collapses the whole shell is skipped, but holes are tested
+  separately — so a hole can outlive the island meant to fill it.
+
+Whatever survives alone renders as white. In v1.0.0 that was **406 of 2,410 holes
+(16.8%), ~46,000 km²** of spurious white speckle.
+
+The builder now runs in **two passes**: build all 19 zones, then index every surviving
+outer ring and keep a hole only if a *majority* of sample points inside it are actually
+covered by some other zone (`keep_hole()`). Scan-line midpoints are used rather than a
+centroid, because these rings are concave enough that the centroid often falls outside
+the ring. Holes bigger than `WATER_MIN = 0.05` deg² (~500 km²) are kept regardless —
+at that size an unfilled hole is a real lake or a genuine no-data void, not an artifact.
+
+v1.0.1 fills **306** such holes. Residual uncovered holes: **117 of 2,104 (5.6%)**, and
+the large ones are deliberate. Re-check any rebuild with `diagnose_holes.py`.
+
 ⚠️ Rings are simplified **independently**, so two adjacent zones can disagree by up to
 `TOL` along a shared edge. Invisible under a 40% fill at tablet zoom; visible if you
 zoom to a seam. **Reference only — this is not a sub-kilometre product**, and the
@@ -85,7 +116,8 @@ decisions from a boundary pixel.
 
 `verify_hardiness_kmz.py` re-reads the built KMZ and checks it against the **live**
 FeatureServer: no unclosed rings, no sub-4-point rings, no out-of-box vertices, and
-no point falling in two zones at once.
+no point falling in two zones at once. `diagnose_holes.py` is the companion check for
+the white-dot failure mode above — it needs no network, reading only the built KMZ.
 
 As published: **0 geometry defects, 14/14 city probes match** — Chicago 6b,
 Park Ridge IL 6a, Minneapolis 5a, Denver 6a, Seattle 9a, Portland OR 9a, Bend OR 6b,
@@ -115,8 +147,8 @@ restart, no manual scan.
 
 | | |
 |---|---|
-| Size | 1,331,985 B |
-| sha256 | `458ba5233c6f964a69463d0eceadf13cbb23bd39d74aa99fdeea65f6c132e2ea` |
+| Size | 1,315,750 B |
+| sha256 | `3e2701826812509d415dc1736df0d86010fc6df8e24d8904c824df85811b463f` |
 | Package UID | `a7f3c1d2-5e84-4b19-9c06-2f8d41b7e530` |
 | Entries | `MANIFEST/manifest.xml` (876 B) + `usda-hardiness-zones-2023.kmz` (stored, not re-deflated) |
 | `onReceiveDelete` | `false` — the overlay stays on the device after import |
@@ -125,7 +157,7 @@ The UID is **pinned in the builder**. Keep it stable across rebuilds so ATAK tre
 new build as an update to the same package rather than a second copy.
 
 Build it with `python3 build_datapackage.py`. Entry timestamps are pinned, so like the
-KMZ it is byte-reproducible — a rebuild lands on `458ba523…` exactly.
+KMZ it is byte-reproducible — a rebuild lands on `3e270182…` exactly.
 
 ---
 
