@@ -15,7 +15,7 @@ Direct KMZ mirror: <https://chicagooffline.com/downloads/usda-hardiness-zones-20
 | Model | USDA Plant Hardiness Zone Map, 2023 revision — PRISM Climate Group, Oregon State University, for USDA-ARS. 1991–2020 normals of annual extreme minimum winter temperature |
 | Coverage | **Contiguous US only**, half zones 3a–12a. Alaska, Hawaii and Puerto Rico are a separate upstream raster and are **not** in this file |
 | Source data | `phzm_us_zones_shp_2023`, vectorised, served from [this ArcGIS Online FeatureServer](https://services1.arcgis.com/rKbpcgHXWYYaP4pQ/arcgis/rest/services/phzm_us_zones_shp_2023_view/FeatureServer/0) (vector conversion credited to Lois de Vries) |
-| Size | 1,315,043 B (KMZ) · 1,315,733 B (data package) |
+| Size | 1,315,043 B (KMZ) · 1,315,737 B (data package) |
 | sha256 | `c09af2ae93dce3f3c684f5d1327e818af1a73789382b8b106bdea855af63b956` |
 | Contents | 19 Placemarks (one per half zone), each a `<MultiGeometry>`: 5,370 polygons, 2,104 holes, 325,525 vertices |
 
@@ -153,15 +153,18 @@ restart, no manual scan.
 
 | | |
 |---|---|
-| Size | 1,315,733 B |
-| sha256 | `5f2a5c27b65d06b54997beea35844a91873fee1395f2add06cff7cb480ded85a` |
+| Size | 1,315,737 B |
+| sha256 | `bd09943f93ffe5eee06bdf12ec686fa882bd5b76fe77d9d09e1dc410ae904112` |
 | Package UID | `a7f3c1d2-5e84-4b19-9c06-2f8d41b7e530` |
-| Entries | `MANIFEST/manifest.xml` (876 B) + `usda-hardiness-zones-2023.kmz` (stored, not re-deflated) |
+| Package name | `USDA Hardiness Zones 2023 v1.0.2` — `VERSION` in the builder, bump per release |
+| Entries | `MANIFEST/manifest.xml` (890 B) + `usda-hardiness-zones-2023.kmz` (stored, not re-deflated) |
 | `onReceiveDelete` | `false` — the overlay stays on the device after import |
 | `contentType` | `KML` — **not** `KMZ`, see below |
 
 The UID is **pinned in the builder**. Keep it stable across rebuilds so ATAK treats a
-new build as an update to the same package rather than a second copy.
+new build as an update to the same package rather than a second copy. The release
+number is in the package *name* instead, which is what the Data Packages list shows, so
+an operator can tell which build a device has.
 
 The manifest's `contentType` parameter must be `KML`. ATAK only hands an extracted
 entry to import resolvers whose declared content type string-equals that parameter,
@@ -171,7 +174,7 @@ one). With `contentType="KMZ"` — what v1.0.1 shipped — ATAK extracts the fil
 package shows up in Data Packages but nothing ever reaches `overlays/` or the map.
 
 Build it with `python3 build_datapackage.py`. Entry timestamps are pinned, so like the
-KMZ it is byte-reproducible — a rebuild lands on `5f2a5c27…` exactly.
+KMZ it is byte-reproducible — a rebuild lands on `bd09943f…` exactly.
 
 ---
 

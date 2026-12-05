@@ -16,7 +16,12 @@ OUT = "usda-hardiness-zones-2023-datapackage.zip"
 # Stable package UID. Must not change between builds or ATAK treats a rebuild as a
 # different package instead of an update.
 UID = "a7f3c1d2-5e84-4b19-9c06-2f8d41b7e530"
-NAME = "USDA Hardiness Zones 2023"
+
+# Bump per release.  Goes into the manifest name, which is what ATAK shows in the
+# Data Packages list, so an operator can tell which build a device has.  The UID
+# and zip filename stay fixed so ATAK still treats it as an update, not a copy.
+VERSION = "1.0.2"
+NAME = "USDA Hardiness Zones 2023 v%s" % VERSION
 
 # ATAK only hands a content entry to import resolvers whose declared content type
 # string-equals this parameter.  ImportKMZResolver declares "KML" (its MIME is the
